@@ -1,5 +1,6 @@
 from fastapi.testclient import TestClient
 
+from app.core.config import Settings
 from app.main import app
 
 client = TestClient(app)
@@ -23,3 +24,15 @@ def test_not_found_uses_centralized_error_format() -> None:
     assert "error" in data
     assert data["error"]["code"] == 404
     assert data["error"]["path"] == "/api/v1/nonexistent"
+
+
+def test_cors_origins_parses_comma_separated_env(monkeypatch) -> None:
+    monkeypatch.setenv(
+        "CORS_ORIGINS",
+        "https://neuroroute.vercel.app, http://localhost:5173 ",
+    )
+    settings = Settings()
+    assert settings.CORS_ORIGINS == [
+        "https://neuroroute.vercel.app",
+        "http://localhost:5173",
+    ]
