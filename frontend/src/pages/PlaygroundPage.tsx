@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import type { ComplexityClassification } from '../services/complexity';
 import {
+  routeMultimodalQuery,
   routeQuery,
   type RouteQueryResponse,
   type RouteType,
@@ -33,6 +34,7 @@ const ROUTE_LABELS: Record<RouteType, string> = {
 
 export function PlaygroundPage() {
   const [query, setQuery] = useState('');
+  const [mediaFile, setMediaFile] = useState<File | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<RouteQueryResponse | null>(null);
@@ -49,7 +51,9 @@ export function PlaygroundPage() {
     setError(null);
 
     try {
-      const data = await routeQuery(trimmed);
+      const data = mediaFile
+        ? await routeMultimodalQuery(trimmed, mediaFile)
+        : await routeQuery(trimmed);
       setResult(data);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to route query.');
@@ -100,6 +104,42 @@ export function PlaygroundPage() {
               placeholder="Ask a simple question, a technical retrieval question, or a complex architectural problem..."
               className="mt-2 w-full rounded-xl border border-slate-800 bg-[#090E1A] p-4 text-sm text-slate-100 placeholder-slate-500 focus:border-indigo-500/60 focus:outline-none focus:ring-1 focus:ring-indigo-500/40"
             />
+          </div>
+
+          <div>
+            <label
+              htmlFor="media-upload"
+              className="block text-xs font-medium uppercase tracking-wider text-slate-400"
+            >
+              Optional Image or Audio Attachment (max 10 MB)
+            </label>
+            <div className="mt-2 flex flex-wrap items-center gap-3">
+              <input
+                id="media-upload"
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/gif,audio/mpeg,audio/mp3,audio/wav,audio/ogg,audio/webm,audio/mp4"
+                onChange={(e) => {
+                  const f = e.target.files?.[0] ?? null;
+                  if (f && f.size > 10 * 1024 * 1024) {
+                    setError('File exceeds 10 MB limit.');
+                    setMediaFile(null);
+                    return;
+                  }
+                  setError(null);
+                  setMediaFile(f);
+                }}
+                className="text-xs text-slate-300 file:mr-3 file:rounded-lg file:border file:border-slate-700 file:bg-[#090E1A] file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-slate-200 hover:file:bg-slate-800"
+              />
+              {mediaFile && (
+                <button
+                  type="button"
+                  onClick={() => setMediaFile(null)}
+                  className="text-xs text-rose-300 hover:underline"
+                >
+                  Clear ({mediaFile.name})
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -184,10 +224,13 @@ export function PlaygroundPage() {
               <p className="text-xs font-medium text-slate-400">Status</p>
               <div className="mt-2 flex items-center gap-2 text-sm font-semibold text-emerald-300">
                 <CheckCircle2 className="h-4 w-4" />
-                <span>{result.status}</span>
+                <span>{result.termination_reason ?? result.status}</span>
               </div>
               <p className="mt-1 font-mono text-[11px] text-slate-500">
                 Trace #{result.trace_id}
+                {result.estimated_cost_usd != null
+                  ? ` • Est. $${result.estimated_cost_usd.toFixed(6)}`
+                  : ''}
               </p>
             </div>
           </section>
@@ -218,6 +261,38 @@ export function PlaygroundPage() {
               {result.answer}
             </div>
           </section>
+
+          {/* External Tool Executions */}
+          {result.tool_executions && result.tool_executions.length > 0 && (
+            <section className="rounded-2xl border border-slate-800/80 bg-[#0D1322]/90 p-6">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                External Tool Invocations
+              </h3>
+              <div className="mt-3 space-y-2.5">
+                {result.tool_executions.map((tool, idx) => (
+                  <div
+                    key={`${tool.tool_name}-${idx}`}
+                    className="rounded-xl border border-slate-800/70 bg-[#090E1A] p-3.5 text-xs"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono font-semibold text-indigo-300">
+                        {tool.tool_name} ({tool.input_summary})
+                      </span>
+                      <span className="font-mono text-slate-400">
+                        {tool.status} • {tool.latency_ms.toFixed(1)} ms
+                      </span>
+                    </div>
+                    {tool.output_summary && (
+                      <p className="mt-1.5 text-slate-300">{tool.output_summary}</p>
+                    )}
+                    {tool.error_message && (
+                      <p className="mt-1.5 text-rose-300">{tool.error_message}</p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
 
           {/* Retrieved Documents (when Retrieval Route was used) */}
           {result.retrieved_documents.length > 0 && (

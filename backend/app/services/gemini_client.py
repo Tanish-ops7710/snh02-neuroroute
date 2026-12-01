@@ -156,6 +156,85 @@ class GeminiService:
             total_tokens=getattr(usage, "total_token_count", None) if usage else None,
         )
 
+    def generate_multimodal(
+        self,
+        prompt: str,
+        media_bytes: bytes,
+        mime_type: str,
+        system_instruction: Optional[str] = None,
+        model_override: Optional[str] = None,
+        temperature: float = 0.2,
+    ) -> GeminiTextResult:
+        """Generate a response from text + image/audio bytes using Gemini."""
+        target_model = model_override or self._settings.GEMINI_MODEL
+        config = genai_types.GenerateContentConfig(
+            temperature=temperature,
+            system_instruction=system_instruction,
+        )
+        media_part = genai_types.Part.from_bytes(
+            data=media_bytes, mime_type=mime_type
+        )
+        client = self._get_client()
+        max_retries = max(0, self._settings.GEMINI_MAX_RETRIES)
+        base_delay = max(0.1, self._settings.GEMINI_RETRY_BASE_DELAY_SECONDS)
+        last_exc: Optional[Exception] = None
+
+        for attempt in range(max_retries + 1):
+            try:
+                response = client.models.generate_content(
+                    model=target_model,
+                    contents=[prompt, media_part],
+                    config=config,
+                )
+                break
+            except TimeoutError as exc:
+                last_exc = GeminiTimeoutError("Gemini API request timed out.")
+                last_exc.__cause__ = exc
+            except genai_errors.APIError as exc:
+                status_code = getattr(exc, "code", None)
+                message = getattr(exc, "message", None) or str(exc)
+                is_timeout = (
+                    "timeout" in message.lower()
+                    or "deadline" in message.lower()
+                    or status_code == 504
+                )
+                is_transient = status_code in (429, 503, 504) or is_timeout
+                last_exc = (
+                    GeminiTimeoutError("Gemini API request timed out.")
+                    if is_timeout
+                    else GeminiAPIError(f"Gemini API error ({status_code}): {message}")
+                )
+                last_exc.__cause__ = exc
+                if not is_transient:
+                    raise last_exc from exc
+            except Exception as exc:
+                if "timeout" in str(exc).lower():
+                    last_exc = GeminiTimeoutError("Gemini API request timed out.")
+                    last_exc.__cause__ = exc
+                else:
+                    raise GeminiAPIError(f"Unexpected Gemini client error: {exc}") from exc
+
+            if attempt < max_retries:
+                time.sleep(base_delay * (2**attempt))
+        else:
+            assert last_exc is not None
+            raise last_exc
+
+        text = getattr(response, "text", None)
+        if not text or not text.strip():
+            raise GeminiMalformedResponseError("Gemini returned an empty response.")
+
+        usage = getattr(response, "usage_metadata", None)
+        return GeminiTextResult(
+            text=text.strip(),
+            model=target_model,
+            prompt_tokens=getattr(usage, "prompt_token_count", None) if usage else None,
+            completion_tokens=(
+                getattr(usage, "candidates_token_count", None) if usage else None
+            ),
+            total_tokens=getattr(usage, "total_token_count", None) if usage else None,
+        )
+
     def generate_structured(
         self,
         prompt: str,
@@ -217,4 +296,11 @@ class GeminiService:
             raise GeminiMalformedResponseError(
                 "Gemini returned an empty response."
             )
+        usage = getattr(response, "usage_metadata", None)
+        self._last_structured_usage = (
+            self._settings.GEMINI_MODEL,
+            getattr(usage, "prompt_token_count", None) if usage else None,
+            getattr(usage, "candidates_token_count", None) if usage else None,
+            getattr(usage, "total_token_count", None) if usage else None,
+        )
         return text

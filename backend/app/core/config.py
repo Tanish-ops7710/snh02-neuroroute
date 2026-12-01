@@ -24,7 +24,14 @@ class Settings(BaseSettings):
     GEMINI_MAX_RETRIES: int = 2
     GEMINI_RETRY_BASE_DELAY_SECONDS: float = 1.0
     DATABASE_PATH: str = "neuroroute.db"
+    DATABASE_URL: str = ""
     CONFIDENCE_ESCALATION_THRESHOLD: int = 65
+    DEFAULT_MAX_INPUT_TOKENS: int = 8000
+    DEFAULT_MAX_OUTPUT_TOKENS: int = 4096
+    DEFAULT_MAX_TOTAL_TOKENS: int = 12000
+    DEFAULT_MAX_EXECUTION_TIME_MS: float = 30000.0
+    DEFAULT_MAX_ESTIMATED_COST_USD: float = 0.05
+    PRICING_VERSION: str = "gemini-public-2026-q4"
 
     model_config = SettingsConfigDict(
         env_file=".env",

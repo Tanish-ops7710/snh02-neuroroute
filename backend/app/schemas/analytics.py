@@ -27,6 +27,7 @@ class AnalyticsSummaryResponse(BaseModel):
     avg_confidence_score: Optional[float] = None
     escalation_count: int
     total_tokens: int
+    total_estimated_cost_usd: float = 0.0
     route_distribution: Dict[str, int]
     recent_traces: List[ExecutionTraceRecord]
     series: List[AnalyticsPoint]
@@ -84,6 +85,8 @@ class BenchmarkSummary(BaseModel):
     baseline_total_tokens: int
     neuroroute_verifications_passed: int
     baseline_verifications_passed: int
+    neuroroute_estimated_cost_usd: float = 0.0
+    baseline_estimated_cost_usd: float = 0.0
 
 
 class BenchmarkRunResponse(BaseModel):

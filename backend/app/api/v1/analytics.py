@@ -41,6 +41,10 @@ async def get_analytics(
     )
 
     total_tokens = sum(t.total_tokens for t in traces if t.total_tokens is not None)
+    total_estimated_cost = round(
+        sum(t.estimated_cost_usd for t in traces if t.estimated_cost_usd is not None),
+        8,
+    )
 
     route_dist: Dict[str, int] = {}
     for t in traces:
@@ -70,6 +74,7 @@ async def get_analytics(
         avg_confidence_score=avg_confidence,
         escalation_count=escalation_count,
         total_tokens=total_tokens,
+        total_estimated_cost_usd=total_estimated_cost,
         route_distribution=route_dist,
         recent_traces=traces[:10],
         series=series,
