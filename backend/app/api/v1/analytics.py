@@ -98,4 +98,6 @@ async def run_benchmark(
     return service.run_benchmark(
         queries=payload.queries,
         baseline_model=payload.baseline_model,
+        runs_per_query=payload.runs_per_query,
+        delay_seconds=payload.delay_seconds,
     )

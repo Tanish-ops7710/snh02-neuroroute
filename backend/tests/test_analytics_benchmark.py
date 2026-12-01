@@ -136,3 +136,89 @@ def test_benchmark_handles_baseline_failure_honestly() -> None:
     assert report.summary.baseline_success_count == 0
     assert report.results[0].neuroroute.status == "ERROR"
     assert report.results[0].baseline.status == "ERROR"
+
+
+def test_benchmark_repeatable_runs_and_percentage_deltas() -> None:
+    mock_engine = MagicMock(spec=RoutingEngine)
+    mock_engine.route_and_execute.return_value = RouteQueryResponse(
+        trace_id=1,
+        query="What is 2+2?",
+        answer="4",
+        selected_route="LIGHTWEIGHT",
+        initial_route="LIGHTWEIGHT",
+        final_route="LIGHTWEIGHT",
+        escalated=False,
+        model="gemini-3.5-flash-lite",
+        complexity=ComplexityAnalysisResult(
+            complexity_score=5,
+            classification="EASY",
+            reasoning="Simple math",
+            detected_factors=["arithmetic"],
+            recommended_tier="LOW_COST_FAST",
+        ),
+        confidence=ConfidenceAssessment(
+            confidence_score=90,
+            confidence_level="HIGH",
+            supporting_signals=["Direct answer"],
+            verification_status="PASSED",
+        ),
+        latency_ms=100.0,
+        token_usage=TokenUsage(prompt_tokens=10, completion_tokens=10, total_tokens=20),
+        estimated_cost_usd=0.00001,
+        status="SUCCESS",
+        timestamp=datetime.now(timezone.utc).isoformat(),
+    )
+
+    mock_gemini = MagicMock(spec=GeminiService)
+    mock_gemini.model_name = "gemini-3.8-flash"
+    mock_gemini.generate_text.return_value = GeminiTextResult(
+        text="4",
+        model="gemini-3.8-flash",
+        prompt_tokens=20,
+        completion_tokens=20,
+        total_tokens=40,
+    )
+    mock_gemini.generate_structured.return_value = json.dumps(
+        {
+            "is_accurate": True,
+            "completeness_ok": True,
+            "issues": [],
+            "summary": "Accurate",
+        }
+    )
+
+    service = BenchmarkService(routing_engine=mock_engine, gemini_service=mock_gemini)
+    report = service.run_benchmark(
+        queries=["What is 2+2?"], runs_per_query=2, delay_seconds=0.0
+    )
+
+    assert report.summary.total_queries == 2
+    assert report.summary.neuroroute_total_tokens == 40
+    assert report.summary.baseline_total_tokens == 80
+    assert report.summary.token_diff_pct == -50.0
+    assert report.summary.neuroroute_estimated_cost_usd > 0
+    assert report.summary.baseline_estimated_cost_usd > 0
+    assert report.summary.baseline_inference_cost_usd > 0
+
+
+def test_benchmark_classifies_upstream_503_504_and_app_errors() -> None:
+    mock_engine = MagicMock(spec=RoutingEngine)
+    mock_engine.route_and_execute.side_effect = [
+        GeminiAPIError("503 UNAVAILABLE"),
+        RuntimeError("Unexpected local bug"),
+    ]
+
+    mock_gemini = MagicMock(spec=GeminiService)
+    mock_gemini.model_name = "gemini-3.5-flash-lite"
+    mock_gemini.generate_text.side_effect = [
+        GeminiAPIError("504 DEADLINE_EXCEEDED"),
+        GeminiAPIError("400 Bad Request"),
+    ]
+
+    service = BenchmarkService(routing_engine=mock_engine, gemini_service=mock_gemini)
+    report = service.run_benchmark(queries=["q1", "q2"], delay_seconds=0.01)
+
+    assert report.summary.neuroroute_failures.upstream_503 == 1
+    assert report.summary.neuroroute_failures.application_error == 1
+    assert report.summary.baseline_failures.upstream_504 == 1
+    assert report.summary.baseline_failures.other_upstream == 1

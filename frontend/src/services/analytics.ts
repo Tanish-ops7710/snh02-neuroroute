@@ -68,6 +68,11 @@ export interface BenchmarkSummary {
   baseline_total_tokens: number;
   neuroroute_verifications_passed: number;
   baseline_verifications_passed: number;
+  neuroroute_estimated_cost_usd: number;
+  baseline_estimated_cost_usd: number;
+  latency_diff_pct: number | null;
+  token_diff_pct: number | null;
+  cost_diff_pct: number | null;
 }
 
 export interface BenchmarkRunResponse {

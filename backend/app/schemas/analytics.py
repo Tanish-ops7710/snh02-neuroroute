@@ -44,6 +44,18 @@ class BenchmarkRequest(BaseModel):
         default=None,
         description="Optional fixed baseline model override.",
     )
+    runs_per_query: int = Field(
+        default=1,
+        ge=1,
+        le=3,
+        description="Number of repeatable runs per query.",
+    )
+    delay_seconds: float = Field(
+        default=1.0,
+        ge=0.0,
+        le=10.0,
+        description="Inter-request pacing delay in seconds.",
+    )
 
 
 class NeuroRouteRunOutcome(BaseModel):
@@ -75,10 +87,21 @@ class BenchmarkQueryResult(BaseModel):
     baseline: BaselineRunOutcome
 
 
+class FailureBreakdown(BaseModel):
+    """Categorized execution failures."""
+
+    upstream_503: int = 0
+    upstream_504: int = 0
+    other_upstream: int = 0
+    application_error: int = 0
+
+
 class BenchmarkSummary(BaseModel):
     total_queries: int
     neuroroute_success_count: int
     baseline_success_count: int
+    neuroroute_failures: FailureBreakdown = Field(default_factory=FailureBreakdown)
+    baseline_failures: FailureBreakdown = Field(default_factory=FailureBreakdown)
     neuroroute_avg_latency_ms: Optional[float] = None
     baseline_avg_latency_ms: Optional[float] = None
     neuroroute_total_tokens: int
@@ -87,6 +110,10 @@ class BenchmarkSummary(BaseModel):
     baseline_verifications_passed: int
     neuroroute_estimated_cost_usd: float = 0.0
     baseline_estimated_cost_usd: float = 0.0
+    baseline_inference_cost_usd: float = 0.0
+    latency_diff_pct: Optional[float] = None
+    token_diff_pct: Optional[float] = None
+    cost_diff_pct: Optional[float] = None
 
 
 class BenchmarkRunResponse(BaseModel):
