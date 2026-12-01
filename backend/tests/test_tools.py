@@ -123,3 +123,26 @@ def test_tool_execution_respects_budget_limits() -> None:
     assert res.tool_executions == []
     assert res.execution_graph is not None
     assert "tool_execution" in res.execution_graph.skipped_nodes
+
+
+def test_calculator_ignores_iso_dates_and_extracts_real_math() -> None:
+    registry = ToolRegistry()
+    selected = registry.select_tools("Persistence check 2026-12-01: What is 7 * 8?")
+    calc_inputs = [inp for name, inp in selected if name == "calculator"]
+    assert calc_inputs == ["7 * 8"]
+
+    res = registry.execute_tool("calculator", calc_inputs[0])
+    assert res.status == "SUCCESS"
+    assert res.output_summary == "56"
+
+
+def test_calculator_not_selected_for_date_only_or_non_math_queries() -> None:
+    registry = ToolRegistry()
+    assert not any(
+        name == "calculator"
+        for name, _ in registry.select_tools("Meeting scheduled on 2026-12-01")
+    )
+    assert not any(
+        name == "calculator"
+        for name, _ in registry.select_tools("Explain distributed consensus.")
+    )

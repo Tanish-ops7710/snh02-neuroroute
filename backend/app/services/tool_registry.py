@@ -36,6 +36,7 @@ _SAFE_UNARY_OPS: Dict[type, Callable[[float], float]] = {
     ast.USub: operator.neg,
 }
 
+_ISO_DATE_RE = re.compile(r"\b\d{4}[-/]\d{1,2}[-/]\d{1,2}\b")
 _MATH_EXPR_RE = re.compile(r"(\d+(?:\.\d+)?(?:\s*[\+\-\*\/\%]\s*\d+(?:\.\d+)?)+)")
 _DATETIME_RE = re.compile(r"\b(date|time|today|now|day of week|utc|timestamp)\b", re.I)
 _SEARCH_RE = re.compile(r"\b(search|latest|current|news|lookup|web)\b", re.I)
@@ -115,7 +116,8 @@ class ToolRegistry:
     def select_tools(query: str) -> List[Tuple[str, str]]:
         """Select relevant tools and their extracted inputs based on query."""
         selected: List[Tuple[str, str]] = []
-        math_match = _MATH_EXPR_RE.search(query)
+        query_without_dates = _ISO_DATE_RE.sub(" ", query)
+        math_match = _MATH_EXPR_RE.search(query_without_dates)
         if math_match:
             selected.append(("calculator", math_match.group(1)))
         if _DATETIME_RE.search(query):
